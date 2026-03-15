@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Voice Channel</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f0f1a; color: #e0e0e0;
+      min-height: 100dvh; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+    }
+
+    /* ── Join screen ── */
+    #join-screen { display:flex; flex-direction:column; align-items:center; gap:20px;
+      padding:32px 24px; text-align:center; max-width:380px; width:100%; }
+    .logo { font-size:56px; line-height:1; }
+    #join-screen h1 { font-size:26px; font-weight:700; color:#a78bfa; }
+    #join-screen p { color:#6b7280; font-size:14px; line-height:1.5; }
+    #join-btn { margin-top:8px; background:#7c3aed; color:white; border:none;
+      border-radius:14px; padding:18px 40px; font-size:17px; font-weight:600;
+      cursor:pointer; min-height:58px; width:100%; max-width:300px; transition:background .15s; }
+    #join-btn:hover { background:#6d28d9; }
+    .hint { font-size:12px; color:#4b5563; line-height:1.5; }
+
+    /* ── Channel screen ── */
+    #channel-screen { display:none; flex-direction:column; width:100%; max-width:480px;
+      height:100dvh; padding:0 12px 12px; }
+    .ch-header { display:flex; align-items:center; justify-content:space-between;
+      padding:16px 4px 12px; border-bottom:1px solid #1f1f35; }
+    .ch-title { font-size:16px; font-weight:600; color:#a78bfa; }
+    .ch-count { font-size:12px; color:#6b7280; background:#1a1a2e; padding:4px 10px; border-radius:20px; }
+
+    /* ── User list ── */
+    #user-list { flex:1; overflow-y:auto; padding:12px 0; display:flex;
+      flex-direction:column; gap:8px; }
+    .user-item { display:flex; align-items:center; gap:12px; background:#16213e;
+      border-radius:12px; padding:12px 14px; cursor:pointer; transition:background .15s; }
+    .user-item:hover { background:#1e2d52; }
+    .user-item.self { cursor:default; }
+    .user-item.self:hover { background:#16213e; }
+    .avatar { width:42px; height:42px; border-radius:50%; background:#4f46e5;
+      display:flex; align-items:center; justify-content:center;
+      font-weight:700; font-size:17px; color:white; flex-shrink:0; }
+    .avatar.me { background:#7c3aed; }
+    .uname { flex:1; font-size:15px; font-weight:500; }
+    .uyou { font-size:11px; color:#6b7280; margin-left:6px; }
+    .udm-hint { font-size:11px; color:#6b7280; }
+    .umute { font-size:18px; }
+
+    /* ── Controls ── */
+    .controls { display:flex; gap:10px; align-items:center; justify-content:center;
+      padding:12px 0 4px; flex-wrap:wrap; }
+    #mute-btn { width:60px; height:60px; border-radius:50%; border:2px solid #2d2d4e;
+      font-size:24px; cursor:pointer; background:#1a1a2e;
+      transition:background .15s,border-color .15s; position:relative; }
+    #mute-btn:hover { background:#252540; }
+    #mute-btn.muted { background:#7f1d1d; border-color:#ef4444; }
+    #chat-btn { width:60px; height:60px; border-radius:50%; border:2px solid #2d2d4e;
+      font-size:24px; cursor:pointer; background:#1a1a2e;
+      transition:background .15s,border-color .15s; position:relative; }
+    #chat-btn:hover { background:#252540; }
+    #chat-btn.active { background:#1e3a2e; border-color:#22c55e; }
+    .badge { position:absolute; top:-4px; right:-4px; background:#ef4444; color:white;
+      font-size:10px; font-weight:700; min-width:18px; height:18px; border-radius:9px;
+      display:flex; align-items:center; justify-content:center; padding:0 4px;
+      display:none; }
+    .badge.show { display:flex; }
+    #leave-btn { padding:0 24px; height:52px; border-radius:12px; border:none;
+      background:#1f1f35; color:#f87171; font-size:15px; font-weight:600; cursor:pointer; }
+    #leave-btn:hover { background:#2a1a1a; }
+    #status-bar { text-align:center; font-size:11px; color:#374151;
+      padding:4px 0 2px; min-height:20px; }
+
+    /* ── Chat panel (fixed overlay) ── */
+    #chat-panel {
+      position:fixed; bottom:0; left:50%; transform:translateX(-50%);
+      width:100%; max-width:480px;
+      background:#111827; border-top:1px solid #1f2937;
+      border-radius:16px 16px 0 0;
+      display:none; flex-direction:column;
+      max-height:65dvh; min-height:280px;
+      box-shadow: 0 -4px 24px rgba(0,0,0,.5);
+      z-index:100;
+    }
+    #chat-panel.open { display:flex; }
+
+    .chat-header { display:flex; align-items:center; padding:10px 12px 6px;
+      border-bottom:1px solid #1f2937; gap:8px; }
+    .chat-header-title { font-size:14px; font-weight:600; color:#9ca3af; flex-shrink:0; }
+    .conv-tabs { display:flex; gap:6px; flex:1; overflow-x:auto; padding:2px 0; }
+    .conv-tabs::-webkit-scrollbar { display:none; }
+    .conv-tab { flex-shrink:0; padding:4px 10px; border-radius:20px; font-size:12px;
+      font-weight:600; cursor:pointer; background:#1f2937; color:#9ca3af;
+      border:1px solid transparent; transition:background .15s; position:relative; }
+    .conv-tab:hover { background:#374151; }
+    .conv-tab.active { background:#4f46e5; color:white; }
+    .conv-tab .tab-badge { position:absolute; top:-5px; right:-5px; background:#ef4444;
+      color:white; font-size:9px; font-weight:700; min-width:16px; height:16px;
+      border-radius:8px; display:none; align-items:center; justify-content:center; padding:0 3px; }
+    .conv-tab .tab-badge.show { display:flex; }
+    .chat-close { margin-left:auto; flex-shrink:0; background:none; border:none;
+      color:#6b7280; font-size:20px; cursor:pointer; padding:2px 6px; border-radius:6px; }
+    .chat-close:hover { color:#e0e0e0; background:#1f2937; }
+
+    #msg-list { flex:1; overflow-y:auto; padding:10px 12px; display:flex;
+      flex-direction:column; gap:8px; }
+    #msg-list::-webkit-scrollbar { width:4px; }
+    #msg-list::-webkit-scrollbar-thumb { background:#374151; border-radius:2px; }
+
+    .msg-row { display:flex; flex-direction:column; max-width:82%; }
+    .msg-row.mine { align-self:flex-end; align-items:flex-end; }
+    .msg-row.theirs { align-self:flex-start; align-items:flex-start; }
+    .msg-meta { font-size:11px; color:#6b7280; margin-bottom:3px; }
+    .msg-bubble { padding:8px 12px; border-radius:12px; font-size:14px; line-height:1.45;
+      word-break:break-word; }
+    .msg-row.mine .msg-bubble { background:#4f46e5; color:white;
+      border-bottom-right-radius:3px; }
+    .msg-row.theirs .msg-bubble { background:#1f2937; color:#e0e0e0;
+      border-bottom-left-radius:3px; }
+    .dm-tag { font-size:10px; color:#a78bfa; margin-bottom:2px; }
+    .empty-conv { flex:1; display:flex; align-items:center; justify-content:center;
+      color:#374151; font-size:13px; text-align:center; padding:16px; }
+
+    .chat-input-row { display:flex; gap:8px; padding:8px 12px 12px; }
+    #msg-input { flex:1; background:#1f2937; border:1px solid #374151; border-radius:10px;
+      color:#e0e0e0; font-size:14px; padding:10px 12px; outline:none;
+      transition:border-color .15s; }
+    #msg-input:focus { border-color:#4f46e5; }
+    #msg-input::placeholder { color:#4b5563; }
+    #send-btn { background:#4f46e5; color:white; border:none; border-radius:10px;
+      padding:0 16px; font-size:15px; font-weight:600; cursor:pointer;
+      min-height:42px; transition:background .15s; }
+    #send-btn:hover { background:#4338ca; }
+
+    @media (min-width:600px) {
+      #channel-screen { border:1px solid #1f1f35; border-radius:16px;
+        height:auto; min-height:60vh; max-height:90vh; margin:auto; }
+      body { padding:24px; }
+      #chat-panel { border-radius:0 0 16px 16px; border:1px solid #1f2937;
+        border-top:none; max-height:50vh; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Join screen -->
+<div id="join-screen">
+  <div class="logo">&#x1F399;&#xFE0F;</div>
+  <h1>Voice Channel</h1>
+  <p>Join the voice room &mdash; talk &amp; chat with everyone on the same Wi-Fi.</p>
+  <button id="join-btn">Join Voice Channel</button>
+  <p class="hint">Your microphone will be requested.<br>No account or download required.</p>
+</div>
+
+<!-- Channel screen -->
+<div id="channel-screen">
+  <div class="ch-header">
+    <span class="ch-title">&#x1F399;&#xFE0F; Voice Channel</span>
+    <span class="ch-count" id="user-count">0 connected</span>
+  </div>
+
+  <div id="user-list"></div>
+
+  <div id="status-bar"></div>
+
+  <div class="controls">
+    <button id="mute-btn" title="Mute / Unmute">&#x1F3A4;</button>
+    <button id="chat-btn" title="Chat">
+      &#x1F4AC;
+      <span class="badge" id="chat-badge">0</span>
+    </button>
+    <button id="leave-btn">Leave</button>
+  </div>
+</div>
+
+<!-- Chat panel (fixed overlay, toggled by chat button) -->
+<div id="chat-panel">
+  <div class="chat-header">
+    <span class="chat-header-title">Chat</span>
+    <div class="conv-tabs" id="conv-tabs"></div>
+    <button class="chat-close" id="chat-close" title="Close">&#x2715;</button>
+  </div>
+  <div id="msg-list"></div>
+  <div class="chat-input-row">
+    <input id="msg-input" type="text" placeholder="Type a message&hellip;" autocomplete="off" maxlength="500">
+    <button id="send-btn">Send</button>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+var socket=null,localStream=null,isMuted=false,myId=null,myName=null;
+var peers=new Map(),audioEls={};
+/* chat state */
+var conversations={'everyone':[]};
+var unread={'everyone':0};
+var activeConv='everyone';
+var chatOpen=false;
+var userNames={};   /* id -> name, kept for tab labels when user leaves */
+
+var joinScreen=document.getElementById('join-screen');
+var channelScreen=document.getElementById('channel-screen');
+var muteBtn=document.getElementById('mute-btn');
+var chatBtn=document.getElementById('chat-btn');
+var leaveBtn=document.getElementById('leave-btn');
+var chatPanel=document.getElementById('chat-panel');
+var userListEl=document.getElementById('user-list');
+var userCountEl=document.getElementById('user-count');
+var statusBar=document.getElementById('status-bar');
+var msgList=document.getElementById('msg-list');
+var msgInput=document.getElementById('msg-input');
+var convTabsEl=document.getElementById('conv-tabs');
+var chatBadge=document.getElementById('chat-badge');
+
+function setStatus(m){statusBar.textContent=m;}
+function fmtTime(ts){var d=new Date(ts);return d.getHours().toString().padStart(2,'0')+':'+d.getMinutes().toString().padStart(2,'0');}
+
+/* ── User list rendering ── */
+function renderUsers(users){
+  userCountEl.textContent=users.length+' connected';
+  userListEl.innerHTML='';
+  users.forEach(function(u){
+    var isMe=u.id===myId;
+    userNames[u.id]=u.name;
+    var d=document.createElement('div');
+    d.className='user-item'+(isMe?' self':'');
+    d.setAttribute('data-id',u.id);
+    var init=u.name.charAt(0).toUpperCase();
+    d.innerHTML='<div class="avatar'+(isMe?' me':'')+'">'+init+'</div>'
+      +'<div class="uname">'+u.name+(isMe?'<span class="uyou">(you)</span>':'')+'</div>'
+      +(isMe?'':'<div class="udm-hint">DM</div>')
+      +'<div class="umute">'+(u.muted?'&#x1F507;':'&#x1F3A4;')+'</div>';
+    if(!isMe){
+      d.addEventListener('click',function(){openChat(u.id);});
+    }
+    userListEl.appendChild(d);
+  });
+}
+
+/* ── WebRTC ── */
+var RTC_CFG={iceServers:[]};
+function createPeer(id){
+  var pc=new RTCPeerConnection(RTC_CFG); peers.set(id,pc);
+  if(localStream) localStream.getTracks().forEach(function(t){pc.addTrack(t,localStream);});
+  pc.ontrack=function(e){
+    if(!audioEls[id]){var a=document.createElement('audio');a.autoplay=true;a.playsInline=true;a.setAttribute('playsinline','');document.body.appendChild(a);audioEls[id]=a;}
+    audioEls[id].srcObject=e.streams[0];
+  };
+  pc.onicecandidate=function(e){if(e.candidate)socket.emit('ice-candidate',{to:id,candidate:e.candidate});};
+  pc.onconnectionstatechange=function(){if(pc.connectionState==='connected')setStatus('');if(pc.connectionState==='failed')setStatus('Peer connection failed');};
+  return pc;
+}
+function callPeer(id){
+  var pc=createPeer(id);
+  pc.createOffer().then(function(o){return pc.setLocalDescription(o).then(function(){socket.emit('offer',{to:id,offer:o});});});
+}
+function removePeer(id){
+  var pc=peers.get(id); if(pc){pc.close();peers.delete(id);}
+  if(audioEls[id]){audioEls[id].remove();delete audioEls[id];}
+}
+function teardown(){
+  peers.forEach(function(_,id){removePeer(id);});
+  if(localStream){localStream.getTracks().forEach(function(t){t.stop();});localStream=null;}
+  if(socket){socket.disconnect();socket=null;}
+}
+
+/* ── Chat: conversation management ── */
+function openChat(convId){
+  if(!conversations[convId]) conversations[convId]=[];
+  if(!unread[convId]) unread[convId]=0;
+  activeConv=convId;
+  unread[convId]=0;
+  chatOpen=true;
+  chatPanel.classList.add('open');
+  chatBtn.classList.add('active');
+  renderConvTabs();
+  renderMessages();
+  updateBadge();
+  msgInput.focus();
+}
+function closeChat(){
+  chatOpen=false;
+  chatPanel.classList.remove('open');
+  chatBtn.classList.remove('active');
+}
+function renderConvTabs(){
+  convTabsEl.innerHTML='';
+  var convIds=['everyone'].concat(Object.keys(conversations).filter(function(k){return k!=='everyone';}));
+  convIds.forEach(function(cid){
+    if(!conversations[cid]) return;
+    var tab=document.createElement('div');
+    tab.className='conv-tab'+(cid===activeConv?' active':'');
+    var label=cid==='everyone'?'Everyone':(userNames[cid]||'Guest');
+    var cnt=unread[cid]||0;
+    tab.innerHTML=label+'<span class="tab-badge'+(cnt>0?' show':'')+'">'+cnt+'</span>';
+    tab.addEventListener('click',function(){openChat(cid);});
+    convTabsEl.appendChild(tab);
+  });
+}
+function renderMessages(){
+  var msgs=conversations[activeConv]||[];
+  msgList.innerHTML='';
+  if(msgs.length===0){
+    var empty=document.createElement('div');
+    empty.className='empty-conv';
+    empty.textContent=activeConv==='everyone'?'No messages yet. Say hello!':'No messages with this person yet.';
+    msgList.appendChild(empty);
+    return;
+  }
+  msgs.forEach(function(m){
+    var isMe=m.from===myId;
+    var row=document.createElement('div');
+    row.className='msg-row '+(isMe?'mine':'theirs');
+    var meta=isMe?'You &bull; '+fmtTime(m.timestamp):m.fromName+' &bull; '+fmtTime(m.timestamp);
+    var dmTag=m.isDm?'<div class="dm-tag">&#x1F512; DM</div>':'';
+    row.innerHTML=dmTag+'<div class="msg-meta">'+meta+'</div>'
+      +'<div class="msg-bubble">'+escHtml(m.text)+'</div>';
+    msgList.appendChild(row);
+  });
+  msgList.scrollTop=msgList.scrollHeight;
+}
+function escHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function updateBadge(){
+  var total=Object.values(unread).reduce(function(a,b){return a+b;},0);
+  chatBadge.textContent=total>9?'9+':total;
+  chatBadge.className='badge'+(total>0?' show':'');
+}
+function onIncomingMessage(payload){
+  var convId=payload.to?
+    (payload.from===myId?payload.to:payload.from)  /* DM thread key */
+    :'everyone';
+  if(!conversations[convId]) conversations[convId]=[];
+  if(!unread[convId]) unread[convId]=0;
+  payload.isDm=!!payload.to;
+  conversations[convId].push(payload);
+  if(!chatOpen||activeConv!==convId){
+    unread[convId]++;
+    updateBadge();
+  }
+  if(chatOpen&&activeConv===convId){ renderMessages(); }
+  renderConvTabs();
+}
+
+function sendMessage(){
+  var text=msgInput.value.trim();
+  if(!text||!socket) return;
+  var to=activeConv==='everyone'?null:activeConv;
+  socket.emit('chat-message',{to:to,text:text});
+  msgInput.value='';
+  msgInput.focus();
+}
+
+/* ── Join flow ── */
+document.getElementById('join-btn').addEventListener('click',function(){
+  navigator.mediaDevices.getUserMedia({audio:true,video:false}).then(function(stream){
+    localStream=stream;
+    myName='Guest '+(Math.floor(Math.random()*9000)+1000);
+    socket=io();
+    socket.on('connect',function(){
+      myId=socket.id;
+      socket.emit('user-join',{name:myName});
+      setStatus('Connected');
+    });
+    socket.on('connect_error',function(){setStatus('Connection error');});
+    socket.on('existing-users',function(ex){ex.forEach(function(u){callPeer(u.id);});});
+    socket.on('offer',function(d){
+      var pc=createPeer(d.from);
+      pc.setRemoteDescription(new RTCSessionDescription(d.offer)).then(function(){return pc.createAnswer();}).then(function(a){return pc.setLocalDescription(a).then(function(){socket.emit('answer',{to:d.from,answer:a});});});
+    });
+    socket.on('answer',function(d){var pc=peers.get(d.from);if(pc)pc.setRemoteDescription(new RTCSessionDescription(d.answer));});
+    socket.on('ice-candidate',function(d){var pc=peers.get(d.from);if(pc)pc.addIceCandidate(new RTCIceCandidate(d.candidate)).catch(function(){});});
+    socket.on('user-list',renderUsers);
+    socket.on('user-left',function(d){removePeer(d.id);});
+    socket.on('disconnect',function(){setStatus('Disconnected');});
+    socket.on('chat-message',onIncomingMessage);
+    joinScreen.style.display='none';
+    channelScreen.style.display='flex';
+    if('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(function(){});
+  }).catch(function(e){alert('Microphone access denied.\n\n'+e.message);});
+});
+
+/* ── Controls ── */
+muteBtn.addEventListener('click',function(){
+  isMuted=!isMuted;
+  if(localStream) localStream.getAudioTracks().forEach(function(t){t.enabled=!isMuted;});
+  muteBtn.innerHTML=isMuted?'&#x1F507;':'&#x1F3A4;';
+  muteBtn.classList.toggle('muted',isMuted);
+  if(socket) socket.emit('mute-toggle',{muted:isMuted});
+});
+chatBtn.addEventListener('click',function(){
+  if(chatOpen){ closeChat(); } else { openChat(activeConv); }
+});
+document.getElementById('chat-close').addEventListener('click',closeChat);
+document.getElementById('send-btn').addEventListener('click',sendMessage);
+msgInput.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage();}});
+leaveBtn.addEventListener('click',function(){
+  teardown(); isMuted=false;
+  muteBtn.innerHTML='&#x1F3A4;'; muteBtn.classList.remove('muted');
+  userListEl.innerHTML='';
+  conversations={'everyone':[]}; unread={'everyone':0}; activeConv='everyone';
+  chatOpen=false; chatPanel.classList.remove('open'); chatBtn.classList.remove('active');
+  updateBadge();
+  channelScreen.style.display='none';
+  joinScreen.style.display='flex';
+});
+</script>
+</body>
+</html>
